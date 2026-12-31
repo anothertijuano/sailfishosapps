@@ -4,3 +4,4 @@
 #
 # Example:
 # anothertijuano/myapp
+anothertijuano/x2epub
