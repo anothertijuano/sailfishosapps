@@ -1,0 +1,60 @@
+# App-side workflow. Copy this into each app repo as
+# .github/workflows/release.yml
+#
+# On a published GitHub Release it builds the RPM (Sailfish OS Platform SDK
+# 5.2.0.15, aarch64), attaches it to the release, and notifies this package
+# repo via repository_dispatch. A pre-release publishes to the "dev" channel,
+# a full release to "stable".
+#
+# Required secret in the app repo:
+#   REPO_DISPATCH_TOKEN - a fine-grained PAT with "Contents: write" on
+#                         anothertijuano/sailfishosapps only.
+
+name: Build and publish
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build RPM
+        uses: coderus/github-sfos-build@sfos5
+        with:
+          release: '5.2.0.15'
+          arch: aarch64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rpm
+          path: RPMS/*.rpm
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rpm
+          path: rpms
+      - name: Attach RPMs to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.ref_name }}" rpms/*.rpm --clobber
+      - name: Notify package repository
+        env:
+          DISPATCH_TOKEN: ${{ secrets.REPO_DISPATCH_TOKEN }}
+        run: |
+          channel="$([ "${{ github.event.release.prerelease }}" = "true" ] && echo dev || echo stable)"
+          curl -fsSL -X POST \
+            -H "Authorization: token ${DISPATCH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/anothertijuano/sailfishosapps/dispatches" \
+            -d "$(jq -n --arg repo "$GITHUB_REPOSITORY" --arg tag "${{ github.ref_name }}" --arg channel "$channel" \
+                 '{event_type:"app-release", client_payload:{repo:$repo, tag:$tag, channel:$channel}}')"

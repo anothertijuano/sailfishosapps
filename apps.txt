@@ -1,0 +1,6 @@
+# Allow-list of app repositories (owner/name), one per line.
+# Only releases from repos listed here are ingested into this package repo.
+# Add each app repo below (open a PR to keep this change reviewed).
+#
+# Example:
+# anothertijuano/myapp

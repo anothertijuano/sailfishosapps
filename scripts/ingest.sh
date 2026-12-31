@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Ingest a release from an app repo: download RPMs, GPG-sign them, rebuild the
+# repository metadata, sign it, and refresh the web index.
+#
+# Required environment:
+#   CHANNEL           dev | stable
+#   APP_REPO          owner/name of the app repo
+#   TAG               release tag to ingest
+#   GPG_SIGNING_KEY   armored private signing key (ASCII)
+set -euo pipefail
+
+CHANNEL="${CHANNEL:?}"
+APP_REPO="${APP_REPO:?}"
+TAG="${TAG:?}"
+GPG_SIGNING_KEY="${GPG_SIGNING_KEY:?}"
+
+ARCH="aarch64"
+DEST="${CHANNEL}/${ARCH}"
+
+mkdir -p "$DEST"
+
+# --- 1. Locate .rpm assets on the app's GitHub Release (public API) ---
+release_json="$(curl -fsSL -H 'Accept: application/vnd.github+json' \
+  "https://api.github.com/repos/${APP_REPO}/releases/tags/${TAG}")"
+
+mapfile -t names < <(printf '%s' "$release_json" | jq -r '.assets[] | select(.name | endswith(".rpm")) | .name')
+mapfile -t urls  < <(printf '%s' "$release_json" | jq -r '.assets[] | select(.name | endswith(".rpm")) | .browser_download_url')
+
+if [ "${#names[@]}" -eq 0 ]; then
+  echo "::error::No .rpm assets found on ${APP_REPO}@${TAG}"
+  exit 1
+fi
+
+# --- 2. Download, replacing any previous build of the same package ---
+for i in "${!names[@]}"; do
+  name="${names[$i]}"
+  # e.g. myapp-1.2.3-1.aarch64.rpm  ->  package name "myapp"
+  pkg="$(printf '%s' "$name" | sed -E 's/-[0-9][^-]*-[^-]*\.[^.]+\.rpm$//')"
+  rm -f "$DEST/${pkg}-"[0-9]*."${ARCH}.rpm"
+  curl -fsSL -o "$DEST/$name" "${urls[$i]}"
+  echo "Downloaded $name"
+done
+
+# --- 3. Import the signing key into an isolated keyring ---
+GNUPGHOME="$(mktemp -d)"; chmod 700 "$GNUPGHOME"; export GNUPGHOME
+printf '%s' "$GPG_SIGNING_KEY" | gpg --batch --import
+KEY_ID="$(gpg --batch --with-colons --list-keys | awk -F: '$1=="pub"{print $5; exit}')"
+[ -n "$KEY_ID" ] || { echo "::error::could not determine signing key ID"; exit 1; }
+
+# --- 4. Sign each RPM (gpg resolves the signing subkey automatically) ---
+cat > "$HOME/.rpmmacros" <<EOF
+%_gpg_name $KEY_ID
+%_gpg_path $GNUPGHOME
+%__gpg gpg --batch --pinentry-mode loopback
+EOF
+for r in "$DEST"/*.rpm; do
+  rpm --delsign "$r" 2>/dev/null || true
+  rpm --addsign "$r"
+done
+
+# --- 5. Rebuild repository metadata and sign it ---
+createrepo_c --update "$DEST"
+gpg --batch --yes --armor --detach-sign -o "$DEST/repodata/repomd.xml.asc" "$DEST/repodata/repomd.xml"
+gpg --batch --armor --export "$KEY_ID" > "$DEST/repodata/repomd.xml.key"
+
+# --- 6. Refresh the web index for this directory ---
+bash scripts/gen-index.sh "$DEST" "sailfishosapps / ${CHANNEL} / ${ARCH}"
+
+echo "Ingested $(find "$DEST" -maxdepth 1 -name '*.rpm' | wc -l | tr -d ' ') RPM(s) into $DEST"

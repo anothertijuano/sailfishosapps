@@ -1,0 +1,83 @@
+name: Ingest app release
+
+on:
+  repository_dispatch:
+    types: [app-release]
+  workflow_dispatch:
+    inputs:
+      repo:
+        description: 'App repo (owner/name)'
+        required: true
+        type: string
+      tag:
+        description: 'Release tag'
+        required: true
+        type: string
+      channel:
+        description: 'dev or stable'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: repo-ingest
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends createrepo-c rpm
+
+      - name: Resolve payload
+        id: payload
+        run: |
+          if [ "${{ github.event_name }}" = "repository_dispatch" ]; then
+            repo="${{ github.event.client_payload.repo }}"
+            tag="${{ github.event.client_payload.tag }}"
+            channel="${{ github.event.client_payload.channel }}"
+          else
+            repo="${{ github.event.inputs.repo }}"
+            tag="${{ github.event.inputs.tag }}"
+            channel="${{ github.event.inputs.channel }}"
+          fi
+          [ -n "$repo" ] && [ -n "$tag" ] && [ -n "$channel" ] || { echo "::error::missing payload (repo/tag/channel)"; exit 1; }
+          case "$channel" in dev|stable) ;; *) echo "::error::bad channel '$channel'"; exit 1;; esac
+          grep -qxF "$repo" apps.txt || { echo "::error::$repo is not in apps.txt allow-list"; exit 1; }
+          echo "repo=$repo" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
+      - name: Ingest and sign
+        env:
+          CHANNEL: ${{ steps.payload.outputs.channel }}
+          APP_REPO: ${{ steps.payload.outputs.repo }}
+          TAG: ${{ steps.payload.outputs.tag }}
+          GPG_SIGNING_KEY: ${{ secrets.GPG_SIGNING_KEY }}
+        run: bash scripts/ingest.sh
+
+      - name: Commit and push
+        env:
+          CHANNEL: ${{ steps.payload.outputs.channel }}
+          APP_REPO: ${{ steps.payload.outputs.repo }}
+          TAG: ${{ steps.payload.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "Ingest ${APP_REPO} ${TAG} (${CHANNEL})"
+            git push origin HEAD
+          fi
