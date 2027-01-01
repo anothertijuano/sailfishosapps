@@ -19,12 +19,13 @@ DEST="${CHANNEL}/${ARCH}"
 
 mkdir -p "$DEST"
 
-# --- 1. Locate .rpm assets on the app's GitHub Release (public API) ---
-release_json="$(curl -fsSL -H 'Accept: application/vnd.github+json' \
-  "https://api.github.com/repos/${APP_REPO}/releases/tags/${TAG}")"
+# --- 1. Locate .rpm assets on the app's GitHub Release (authenticated API) ---
+# Use `gh api` (GITHUB_TOKEN) so the request is authenticated; anonymous API
+# calls from shared Actions IPs hit the 60/hr rate limit and return 403.
+gh api "repos/${APP_REPO}/releases/tags/${TAG}" > /tmp/release.json
 
-mapfile -t names < <(printf '%s' "$release_json" | jq -r '.assets[] | select(.name | endswith(".rpm")) | .name')
-mapfile -t urls  < <(printf '%s' "$release_json" | jq -r '.assets[] | select(.name | endswith(".rpm")) | .browser_download_url')
+mapfile -t names < <(jq -r '.assets[] | select(.name | endswith(".rpm")) | .name' /tmp/release.json)
+mapfile -t urls  < <(jq -r '.assets[] | select(.name | endswith(".rpm")) | .browser_download_url' /tmp/release.json)
 
 if [ "${#names[@]}" -eq 0 ]; then
   echo "::error::No .rpm assets found on ${APP_REPO}@${TAG}"

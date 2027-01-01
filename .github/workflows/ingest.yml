@@ -67,6 +67,7 @@ jobs:
           APP_REPO: ${{ steps.payload.outputs.repo }}
           TAG: ${{ steps.payload.outputs.tag }}
           GPG_SIGNING_KEY: ${{ secrets.GPG_SIGNING_KEY }}
+          GH_TOKEN: ${{ github.token }}
         run: bash scripts/ingest.sh
 
       - name: Commit and push
