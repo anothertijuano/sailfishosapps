@@ -7,4 +7,4 @@
 anothertijuano/x2epub
 anothertijuano/proton-bridge
 anothertijuano/harbour-passilic
-anothertijuano/pass-sfos
+anothertijuano/password-store
