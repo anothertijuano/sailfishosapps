@@ -3,25 +3,25 @@
 A self-hosted Sailfish OS RPM repository (**aarch64**), served from GitHub
 Pages. Two channels: **stable** (full releases) and **dev** (pre-releases).
 
-Packages and repository metadata are GPG-signed, so `zypper` can validate them
-after you import the public key.
+Packages and repository metadata are GPG-signed, so PackageKit (`pkcon`) can
+validate them after you import the public key.
 
 ## For users
 
 ```sh
 # 1. Import the repository signing key (once)
-rpm --import https://anothertijuano.github.io/sailfishosapps/signing-key.gpg
+devel-su rpm --import https://anothertijuano.github.io/sailfishosapps/signing-key.gpg
 
 # 2. Add the channels you want
 devel-su ssu ar sailfishosapps-stable https://anothertijuano.github.io/sailfishosapps/stable/aarch64/
 devel-su ssu ar sailfishosapps-dev    https://anothertijuano.github.io/sailfishosapps/dev/aarch64/
 
 # 3. Refresh and install
-devel-su zypper refresh
-devel-su zypper install <package>
+devel-su pkcon refresh
+devel-su pkcon install <package>
 ```
 
-Storeman picks the packages up too, since this is a standard zypper repository.
+Storeman picks the packages up too, since this is a standard RPM repository.
 
 ## Repository layout
 

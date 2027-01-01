@@ -41,15 +41,15 @@
 
   <h3>Install</h3>
   <pre><code># Import the signing key (once)
-rpm --import https://anothertijuano.github.io/sailfishosapps/signing-key.gpg
+devel-su rpm --import https://anothertijuano.github.io/sailfishosapps/signing-key.gpg
 
 # Add the channels you want
 devel-su ssu ar sailfishosapps-stable https://anothertijuano.github.io/sailfishosapps/stable/aarch64/
 devel-su ssu ar sailfishosapps-dev    https://anothertijuano.github.io/sailfishosapps/dev/aarch64/
 
 # Refresh and install
-devel-su zypper refresh
-devel-su zypper install &lt;package&gt;</code></pre>
+devel-su pkcon refresh
+devel-su pkcon install &lt;package&gt;</code></pre>
 
   <div class="foot">
     Signing key: <a href="signing-key.gpg">signing-key.gpg</a> &middot;
