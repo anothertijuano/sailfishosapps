@@ -49,11 +49,19 @@ KEY_ID="$(gpg --batch --with-colons --list-keys | awk -F: '$1=="pub"{print $5; e
 [ -n "$KEY_ID" ] || { echo "::error::could not determine signing key ID"; exit 1; }
 
 # --- 4. Sign each RPM (gpg resolves the signing subkey automatically) ---
+# gpg wrapper: inject --batch --pinentry-mode loopback so signing is
+# non-interactive, while rpm keeps its default signing command (with the
+# correct placeholder macros for this rpm version).
+cat > /tmp/gpg-wrap <<'EOF'
+#!/bin/bash
+exec /usr/bin/gpg --batch --pinentry-mode loopback "$@"
+EOF
+chmod +x /tmp/gpg-wrap
+
 cat > "$HOME/.rpmmacros" <<EOF
 %_gpg_name $KEY_ID
 %_gpg_path $GNUPGHOME
-%__gpg /usr/bin/gpg
-%__gpg_sign_cmd %{__gpg} --local-user %{_gpg_name} --batch --pinentry-mode loopback --no-armor --detach-sign --output %{__signature_filename} %{__plaintext_filename}
+%__gpg /tmp/gpg-wrap
 EOF
 for r in "$DEST"/*.rpm; do
   rpm --delsign "$r" 2>/dev/null || true
