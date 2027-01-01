@@ -52,7 +52,8 @@ KEY_ID="$(gpg --batch --with-colons --list-keys | awk -F: '$1=="pub"{print $5; e
 cat > "$HOME/.rpmmacros" <<EOF
 %_gpg_name $KEY_ID
 %_gpg_path $GNUPGHOME
-%__gpg gpg --batch --pinentry-mode loopback
+%__gpg /usr/bin/gpg
+%__gpg_sign_cmd %{__gpg} --local-user %{_gpg_name} --batch --pinentry-mode loopback --no-armor --detach-sign --output %{__signature_filename} %{__plaintext_filename}
 EOF
 for r in "$DEST"/*.rpm; do
   rpm --delsign "$r" 2>/dev/null || true
