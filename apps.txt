@@ -5,3 +5,4 @@
 # Example:
 # anothertijuano/myapp
 anothertijuano/x2epub
+anothertijuano/proton-bridge
