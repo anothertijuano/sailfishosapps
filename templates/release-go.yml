@@ -1,0 +1,92 @@
+# App-side workflow for a Go binary that runs on Sailfish OS. Copy this into
+# the Go app repo as .github/workflows/release.yml
+#
+# Cross-compiles the Go binary for Sailfish OS (linux/arm64, static), packages
+# it as an aarch64 RPM with rpmbuild, attaches it to the release, and notifies
+# the package repo. A pre-release publishes to "dev", a full release to
+# "stable".
+#
+# EDIT `env.BINARY` (and the `go build` path if the main package is not the
+# repo root). `BINARY` must be a valid lowercase RPM package name.
+#
+# Required secret: REPO_DISPATCH_TOKEN (Contents: write on
+# anothertijuano/sailfishosapps only).
+
+name: Build and publish (Go)
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+env:
+  BINARY: myapp          # EDIT: output binary name (lowercase)
+  INSTALL_DIR: /usr/bin  # where it is installed on the device
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Works for both sha1 and sha256 repos (`git clone` auto-detects).
+          git clone "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Cross-compile for Sailfish OS (aarch64)
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
+            go build -trimpath -ldflags '-s -w' -o "dist/${BINARY}" .
+
+      - name: Package RPM
+        run: |
+          V="${GITHUB_REF_NAME#v}"; V="${V//-/\~}"   # v1.2.3 -> 1.2.3 ; v1.2.3-rc1 -> 1.2.3~rc1
+          top="$(pwd)/rpmbuild"
+          mkdir -p "$top"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
+          cp "dist/${BINARY}" "$top/SOURCES/"
+          cat > "$top/SPECS/pkg.spec" <<EOF
+          Name:           ${BINARY}
+          Version:        ${V}
+          Release:        1
+          Summary:        ${BINARY}
+          License:        MIT
+          BuildArch:      aarch64
+
+          %description
+          ${BINARY}
+
+          %install
+          mkdir -p %{buildroot}${INSTALL_DIR}
+          install -m 0755 %{_sourcedir}/${BINARY} %{buildroot}${INSTALL_DIR}/${BINARY}
+
+          %files
+          ${INSTALL_DIR}/${BINARY}
+          EOF
+          rpmbuild -bb --define "_topdir $top" "$top/SPECS/pkg.spec"
+          mkdir -p rpms
+          cp "$top"/RPMS/aarch64/*.rpm rpms/
+
+      - name: Attach RPM to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.ref_name }}" rpms/*.rpm --clobber
+
+      - name: Notify package repository
+        env:
+          DISPATCH_TOKEN: ${{ secrets.REPO_DISPATCH_TOKEN }}
+        run: |
+          channel="$([ "${{ github.event.release.prerelease }}" = "true" ] && echo dev || echo stable)"
+          curl -fsSL -X POST \
+            -H "Authorization: token ${DISPATCH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/anothertijuano/sailfishosapps/dispatches" \
+            -d "$(jq -n --arg repo "$GITHUB_REPOSITORY" --arg tag "${{ github.ref_name }}" --arg channel "$channel" \
+                 '{event_type:"app-release", client_payload:{repo:$repo, tag:$tag, channel:$channel}}')"
