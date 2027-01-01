@@ -69,7 +69,10 @@ for r in "$DEST"/*.rpm; do
 done
 
 # --- 5. Rebuild repository metadata and sign it ---
-createrepo_c --update "$DEST"
+# Force gzip: createrepo_c >= 1.0 defaults to zstd, which older Sailfish
+# libzypp may not read. gzip is universally supported.
+rm -rf "$DEST/repodata"
+createrepo_c --general-compress-type gz "$DEST"
 gpg --batch --yes --armor --detach-sign -o "$DEST/repodata/repomd.xml.asc" "$DEST/repodata/repomd.xml"
 gpg --batch --armor --export "$KEY_ID" > "$DEST/repodata/repomd.xml.key"
 
