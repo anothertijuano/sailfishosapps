@@ -12,3 +12,5 @@ anothertijuano/tree
 anothertijuano/npth
 anothertijuano/libgpg-error
 anothertijuano/libgcrypt
+anothertijuano/libassuan
+anothertijuano/libksba
