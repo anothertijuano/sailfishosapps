@@ -8,3 +8,4 @@ anothertijuano/x2epub
 anothertijuano/proton-bridge
 anothertijuano/harbour-passilic
 anothertijuano/password-store
+anothertijuano/tree
