@@ -33,11 +33,13 @@ if [ "${#names[@]}" -eq 0 ]; then
 fi
 
 # --- 2. Download, replacing any previous build of the same package ---
+# A package may ship as `noarch` or `aarch64` (and switch across releases), so
+# prune every arch when a new build of the same name arrives.
 for i in "${!names[@]}"; do
   name="${names[$i]}"
-  # e.g. myapp-1.2.3-1.aarch64.rpm  ->  package name "myapp"
+  # myapp-1.2.3-1.aarch64.rpm / myapp-1.2.3-1.noarch.rpm -> "myapp"
   pkg="$(printf '%s' "$name" | sed -E 's/-[0-9][^-]*-[^-]*\.[^.]+\.rpm$//')"
-  rm -f "$DEST/${pkg}-"[0-9]*."${ARCH}.rpm"
+  rm -f "$DEST/${pkg}-"[0-9]*.*.rpm
   curl -fsSL -o "$DEST/$name" "${urls[$i]}"
   echo "Downloaded $name"
 done
